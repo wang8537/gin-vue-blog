@@ -450,6 +450,12 @@ jobs:
 
       - name: Web is served
         run: |
+          # nginx 在 gvb-server healthy 之后才启动, 只等后端端口时首条 curl 可能连不上 (exit 56);
+          # 轮询到 nginx 真正有响应再断言
+          for i in $(seq 60); do
+            curl -sf http://127.0.0.1/ > /dev/null && break
+            sleep 2
+          done
           curl -sf http://127.0.0.1/ > /dev/null
           curl -sf http://127.0.0.1/admin/ > /dev/null
           # 压缩在 http 级别打开: 入口 HTML、SVG 这类不在 js/css location 里的也要 gzip
@@ -699,6 +705,12 @@ jobs:
 
       - name: Web is served
         run: |
+          # nginx 在 gvb-server healthy 之后才启动, 只等后端端口时首条 curl 可能连不上 (exit 56);
+          # 轮询到 nginx 真正有响应再断言
+          for i in $(seq 60); do
+            curl -sf http://127.0.0.1/ > /dev/null && break
+            sleep 2
+          done
           curl -sf http://127.0.0.1/ > /dev/null
           curl -sf http://127.0.0.1/admin/ > /dev/null
 
