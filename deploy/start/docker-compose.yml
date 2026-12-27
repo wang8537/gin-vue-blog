@@ -1,10 +1,10 @@
-# 默认部署: nginx + Go 后端 + Redis 三个容器, 数据库用 SQLite。
+# 默认部署: nginx + Go 后端 + MCP 服务 + Redis 四个容器, 数据库用 SQLite。
 #
 # 需要 MySQL 时叠加 docker-compose.mysql.yml:
 #   docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
 # 一般都通过 deploy/bootstrap.sh 启动, 它会自动选文件并生成密钥/密码。
 #
-# 服务之间直接用 compose 服务名互连 (gvb-server / gvb-redis), 不再固定网段和 IP,
+# 服务之间直接用 compose 服务名互连 (gvb-server / gvb-mcp / gvb-redis), 不再固定网段和 IP,
 # 避免和宿主机/其它 compose 项目的 172.x 网段冲突。
 services:
   gvb-redis:
@@ -42,11 +42,8 @@ services:
         condition: service_healthy
     volumes:
       - ${DATA_DIRECTORY}/file/uploaded:/gvb/public/uploaded
-      # SQLite 数据库文件, 三容器模式默认使用
+      # SQLite 数据库文件, 默认 SQLite 模式使用
       - ${DATA_DIRECTORY}/data/sqlite:/gvb/data
-    # 容器内访问宿主机上的 blog-mcp (默认 http://host.docker.internal:18960)
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     # JWT_SECRET / SESSION_SALT: 由 deploy/bootstrap.sh 生成, 不进仓库
     # config.docker.yml 是 release 模式, 后端启动时会拒绝空值和仓库里的示例密钥
     # 缺这个文件 compose 会直接报错, 先在 deploy 目录跑一次 bootstrap.sh
@@ -68,18 +65,53 @@ services:
       EMAIL_SMTP_USER: ${EMAIL_SMTP_USER:-}
       EMAIL_SMTP_PASS: ${EMAIL_SMTP_PASS:-}
       EMAIL_INSECURE_SKIP_VERIFY: ${EMAIL_INSECURE_SKIP_VERIFY:-false}
-      # 三容器模式默认 SQLite; MySQL 由 docker-compose.mysql.yml 覆盖成 mysql
+      # 默认 SQLite; MySQL 由 docker-compose.mysql.yml 覆盖成 mysql
       SERVER_DBTYPE: sqlite
       SQLITE_DSN: /gvb/data/gvb.db
       REDIS_ADDR: gvb-redis:6379
       REDIS_PASSWORD: ${REDIS_PASSWORD}
-      # MCP 工具管理: gvb-server 代理到宿主机上的 blog-mcp /admin/api/。
+      # MCP 工具管理: gvb-server 代理到 compose 里的 gvb-mcp /admin/api/。
       # token 来自 .env.secrets 的 MCP_ADMIN_TOKEN (bootstrap.sh 生成), 与 blog-mcp 的 admin-token 一致
-      MCP_ADMIN_URL: ${MCP_ADMIN_URL:-http://host.docker.internal:18960}
+      MCP_ADMIN_URL: ${MCP_ADMIN_URL:-http://gvb-mcp:18960}
     ports:
       # 只绑本机: 公网请求一律走 nginx(/api), 后端不需要直接对外。
       # 想在本机看 Swagger, 访问 http://127.0.0.1:${SERVER_PORT}/swagger/index.html 即可
       - "127.0.0.1:${SERVER_PORT}:8765"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  gvb-mcp:
+    image: ghcr.io/${GVB_IMAGE_OWNER:-szluyu99}/gvb-mcp:${GVB_IMAGE_TAG:-latest}
+    build: ../../blog-mcp
+    container_name: gvb-mcp
+    restart: always
+    # 只在 compose 内部网络提供 /mcp 与 /admin/api/, 对外经 gvb-web 的 /mcp 反代
+    env_file:
+      - .env.secrets
+    environment:
+      TZ: Asia/Shanghai
+      BLOG_MCP_TRANSPORT: http
+      BLOG_MCP_LISTEN: 0.0.0.0:18960
+      BLOG_MCP_ENDPOINT_PATH: /mcp
+      # 容器内按服务名访问博客后端
+      BLOG_MCP_API_URL: http://gvb-server:8765
+      BLOG_MCP_MODE: ${MCP_MODE:-readwrite}
+      BLOG_MCP_AUTH_MODE: ${MCP_AUTH_MODE:-oauth}
+      # OAuth issuer / 客户端连接地址的对外基础 URL (如 https://blog.example.com), 由 bootstrap.sh 推导或 .env 覆盖
+      BLOG_MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-}
+      BLOG_MCP_STATE_FILE: /data/blog-mcp-state.json
+      # .env.secrets 里的 MCP_ADMIN_TOKEN 由 blog-mcp 配置别名读取; 这里无需重复映射
+    volumes:
+      - ${DATA_DIRECTORY}/data/mcp:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:18960/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
     logging:
       driver: json-file
       options:
@@ -95,6 +127,8 @@ services:
     depends_on:
       gvb-server:
         condition: service_healthy
+      gvb-mcp:
+        condition: service_healthy
     # 需要开启 https, 请提供证书, 并设置 USE_HTTPS=true
     volumes:
       - ./server.crt:/etc/nginx/crt/server.crt
@@ -108,6 +142,9 @@ services:
       # 容器内直接按服务名访问后端, 不再依赖固定 IP
       BACKEND_HOST: gvb-server
       SERVER_PORT: "8765"
+      # nginx 把 /mcp、/oauth/、/.well-known/ 反代到 MCP 服务
+      MCP_HOST: gvb-mcp
+      MCP_PORT: "18960"
     ports:
       # 默认直接对外; 叠加 docker-compose.caddy.yml 时由 Caddy 占 80/443,
       # 这两个变量会把 nginx 收回本机回环端口

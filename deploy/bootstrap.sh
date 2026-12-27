@@ -1,11 +1,11 @@
 #!/bin/bash
 
 # 用法:
-#   ./bootstrap.sh            # MySQL 四容器 + 源码构建 (默认, 与旧版一致)
-#   ./bootstrap.sh lite       # SQLite 三容器 + 源码构建
-#   ./bootstrap.sh pull       # MySQL 四容器 + 直接拉 GHCR 预构建镜像
-#   ./bootstrap.sh lite pull  # SQLite 三容器 + 拉 GHCR 镜像
-#   ./bootstrap.sh dev        # MySQL 四容器 + 本机 pnpm 打包前端
+#   ./bootstrap.sh            # MySQL 五容器 + 源码构建 (默认, 与旧版一致)
+#   ./bootstrap.sh lite       # SQLite 四容器 + 源码构建
+#   ./bootstrap.sh pull       # MySQL 五容器 + 直接拉 GHCR 预构建镜像
+#   ./bootstrap.sh lite pull  # SQLite 四容器 + 拉 GHCR 镜像
+#   ./bootstrap.sh dev        # MySQL 五容器 + 本机 pnpm 打包前端
 #   ./bootstrap.sh caddy      # 叠加 Caddy 自动 HTTPS (可与 lite / pull 组合)
 #
 # 第一次运行会生成 start/.env (数据库密码) 和 start/.env.secrets (签名密钥/初始管理员密码)。
@@ -137,6 +137,61 @@ if [ -n "$image_owner" ]; then
   if [ "$image_owner" != "szluyu99" ]; then
     echo "按仓库地址使用镜像 owner: $image_owner (可在 .env 里用 GVB_IMAGE_OWNER 覆盖)"
   fi
+fi
+
+# MCP 对外基础 URL (OAuth issuer / 客户端连接地址, 不能带路径前缀):
+# 显式配置优先; 否则按部署方式从 SERVER_NAME 和对外端口推导。
+mcp_public_url=$(env_value MCP_PUBLIC_URL)
+if [ -z "$mcp_public_url" ]; then
+  mcp_scheme="http"
+  mcp_port="80"
+  if [ "$USE_CADDY" = "1" ]; then
+    mcp_scheme="https"
+    mcp_port=$(env_value CADDY_HTTPS_PORT)
+    mcp_port=${mcp_port:-443}
+  elif [ "$(env_value USE_HTTPS)" = "true" ]; then
+    mcp_scheme="https"
+    mcp_bind=$(env_value WEB_TLS_BIND)
+    mcp_port=${mcp_bind:-0.0.0.0:443}
+    mcp_port=${mcp_port##*:}
+  else
+    mcp_bind=$(env_value WEB_BIND)
+    mcp_port=${mcp_bind:-0.0.0.0:80}
+    mcp_port=${mcp_port##*:}
+  fi
+  mcp_host=$(env_value SERVER_NAME)
+  mcp_host=${mcp_host:-localhost}
+  case "$mcp_port" in
+    ""|*[!0-9]*) mcp_port="" ;;
+  esac
+  case "$mcp_host" in
+    *:*) : ;;  # 已带端口, 不再拼接
+    *)
+      if { [ "$mcp_scheme" = "https" ] && [ "$mcp_port" = "443" ]; } || { [ "$mcp_scheme" = "http" ] && [ "$mcp_port" = "80" ]; }; then
+        mcp_port=""
+      fi
+      ;;
+  esac
+  if [ -n "$mcp_port" ]; then
+    mcp_public_url="$mcp_scheme://$mcp_host:$mcp_port"
+  else
+    mcp_public_url="$mcp_scheme://$mcp_host"
+  fi
+fi
+export MCP_PUBLIC_URL="$mcp_public_url"
+echo "MCP 对外地址: $MCP_PUBLIC_URL"
+
+# 旧版 compose 让 gvb-server 访问宿主机上的 blog-mcp; 现在 gvb-mcp 是 compose 服务,
+# 未配置或仍是旧默认值时改为容器内地址, 并迁移 .env 里的旧默认值。
+mcp_admin_url=$(env_value MCP_ADMIN_URL)
+if [ -z "$mcp_admin_url" ] || [ "$mcp_admin_url" = "http://host.docker.internal:18960" ]; then
+  export MCP_ADMIN_URL="http://gvb-mcp:18960"
+  if grep -q '^MCP_ADMIN_URL=http://host\.docker\.internal:18960' "$ENV_FILE" 2>/dev/null; then
+    sed -i.bak 's|^MCP_ADMIN_URL=http://host\.docker\.internal:18960.*$|MCP_ADMIN_URL=http://gvb-mcp:18960|' "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    echo "已把 .env 里旧的 MCP_ADMIN_URL 迁移为容器地址 http://gvb-mcp:18960"
+  fi
+else
+  export MCP_ADMIN_URL="$mcp_admin_url"
 fi
 
 cd start

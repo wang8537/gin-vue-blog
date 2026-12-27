@@ -17,6 +17,7 @@ stop_and_remove_container() {
 stop_and_remove_container "gvb-caddy"
 stop_and_remove_container "gvb-web"
 stop_and_remove_container "gvb-server"
+stop_and_remove_container "gvb-mcp"
 stop_and_remove_container "gvb-redis"
 stop_and_remove_container "gvb-mysql"
 

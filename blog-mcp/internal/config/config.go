@@ -125,12 +125,18 @@ func applyEnv(cfg *Config) error {
 		"BLOG_MCP_AUTH_MODE":     &cfg.AuthMode,
 		"BLOG_MCP_PUBLIC_URL":    &cfg.PublicURL,
 		"BLOG_MCP_LOG_FILE":      &cfg.LogFile,
-		"BLOG_MCP_ADMIN_TOKEN":   &cfg.AdminToken,
 		"BLOG_MCP_STATE_FILE":    &cfg.StateFile,
 	} {
 		if v, ok := os.LookupEnv(name); ok {
 			*dst = v
 		}
+	}
+	// docker compose 的 .env.secrets 里管理 token 叫 MCP_ADMIN_TOKEN (与 gvb-server 共用),
+	// BLOG_MCP_ADMIN_TOKEN 显式设置时优先。
+	if v := os.Getenv("BLOG_MCP_ADMIN_TOKEN"); v != "" {
+		cfg.AdminToken = v
+	} else if v, ok := os.LookupEnv("MCP_ADMIN_TOKEN"); ok {
+		cfg.AdminToken = v
 	}
 	if v, ok := os.LookupEnv("BLOG_MCP_HTTP_TIMEOUT_SECONDS"); ok && v != "" {
 		n, err := strconv.Atoi(v)

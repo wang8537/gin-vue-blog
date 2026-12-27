@@ -64,7 +64,7 @@ Qiniu:
   UseHttps: false
   UseCdnDomains: false
 MCP:
-  # blog-mcp 跑在宿主机时容器通过 host.docker.internal 访问；生产可用 MCP_ADMIN_URL 覆盖
-  admin-url: "http://host.docker.internal:18960"
+  # blog-mcp 在 compose 里是同网络的 gvb-mcp 服务；也可用 MCP_ADMIN_URL 覆盖
+  admin-url: "http://gvb-mcp:18960"
   admin-token: ""
   timeout-seconds: 5

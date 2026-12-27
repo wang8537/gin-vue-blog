@@ -88,6 +88,52 @@ server {
         # 超出的请求在 Nginx 就挡掉, 不用把整个 body 转给后端
         client_max_body_size 12M;
     }
+    ######### MCP 服务 start ########
+    # Streamable HTTP + OAuth, 独立反代到 gvb-mcp。CSP 说明见 default.conf.template。
+    location = /mcp {
+        proxy_pass http://${MCP_HOST}:${MCP_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $gvb_forwarded_proto;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        client_max_body_size 1M;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Strict-Transport-Security "max-age=15552000" always;
+    }
+    location ^~ /oauth/ {
+        proxy_pass http://${MCP_HOST}:${MCP_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $gvb_forwarded_proto;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        client_max_body_size 1M;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Strict-Transport-Security "max-age=15552000" always;
+    }
+    location ^~ /.well-known/oauth- {
+        proxy_pass http://${MCP_HOST}:${MCP_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $gvb_forwarded_proto;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Strict-Transport-Security "max-age=15552000" always;
+    }
+    ######### MCP 服务 end ########
     # 站点地图 / RSS / robots.txt 由后端按数据库里的公开文章生成。
     # 三者都要用请求里的绝对地址拼链接: 不显式传 Host 时 nginx 默认用
     # $proxy_host (gvb-server:8765), 没配 SITE_URL 的默认部署会生成

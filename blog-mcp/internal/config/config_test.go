@@ -145,3 +145,22 @@ func TestClientEndpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestAdminTokenEnvAlias(t *testing.T) {
+	t.Setenv("BLOG_MCP_ADMIN_TOKEN", "")
+	t.Setenv("MCP_ADMIN_TOKEN", "from-secrets")
+	cfg := Default()
+	if err := applyEnv(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AdminToken != "from-secrets" {
+		t.Fatalf("AdminToken = %q, want alias value", cfg.AdminToken)
+	}
+	t.Setenv("BLOG_MCP_ADMIN_TOKEN", "explicit")
+	if err := applyEnv(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AdminToken != "explicit" {
+		t.Fatalf("AdminToken = %q, want BLOG_MCP_ADMIN_TOKEN to win", cfg.AdminToken)
+	}
+}

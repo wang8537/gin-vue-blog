@@ -75,6 +75,51 @@ server {
         # 超出的请求在 Nginx 就挡掉, 不用把整个 body 转给后端
         client_max_body_size 12M;
     }
+    ######### MCP 服务 start ########
+    # Streamable HTTP + OAuth, 独立反代到 gvb-mcp。OAuth 授权页按表单提交后的
+    # 回调地址自己下发 CSP; 这里 location 内定义 add_header 后不再继承 server 级
+    # 的站点 CSP (form-action 'self'), 否则浏览器会拦掉授权后跳回客户端的回调。
+    location = /mcp {
+        proxy_pass http://${MCP_HOST}:${MCP_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $gvb_forwarded_proto;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        client_max_body_size 1M;
+        add_header X-Content-Type-Options nosniff always;
+    }
+    location ^~ /oauth/ {
+        proxy_pass http://${MCP_HOST}:${MCP_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $gvb_forwarded_proto;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+        client_max_body_size 1M;
+        add_header X-Content-Type-Options nosniff always;
+    }
+    location ^~ /.well-known/oauth- {
+        proxy_pass http://${MCP_HOST}:${MCP_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $gvb_forwarded_proto;
+        add_header X-Content-Type-Options nosniff always;
+    }
+    ######### MCP 服务 end ########
     # 站点地图 / RSS / robots.txt 由后端按数据库里的公开文章生成。
     # 三者都要用请求里的绝对地址拼链接: 不显式传 Host 时 nginx 默认用
     # $proxy_host (gvb-server:8765), 没配 SITE_URL 的默认部署会生成

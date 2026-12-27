@@ -3,5 +3,12 @@
 {$CADDY_DOMAIN} {
 	tls internal
 	encode zstd gzip
-	reverse_proxy gvb-web:80
+	# MCP 服务 (Streamable HTTP + OAuth) 直接进 gvb-mcp, 其余请求走 nginx
+	@mcp path /mcp /oauth/* /.well-known/oauth-*
+	handle @mcp {
+		reverse_proxy gvb-mcp:18960
+	}
+	handle {
+		reverse_proxy gvb-web:80
+	}
 }

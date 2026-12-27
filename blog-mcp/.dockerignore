@@ -1,0 +1,9 @@
+# 构建镜像不需要的本地产物与真实配置
+.git
+bin
+dsh-bundle
+blog-mcp.yml
+blog-mcp.yaml
+blog-mcp-state.json
+*.log
+*.exe

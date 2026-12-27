@@ -169,3 +169,73 @@ func nginxLocationBlock(content, endpoint string) (string, bool) {
 	}
 	return "", false
 }
+
+// MCP 服务 (/mcp、/oauth/*、/.well-known/oauth-*) 由 nginx 反代到 gvb-mcp。
+// 这里锁住三件事: 路径都要转发并带上 X-Forwarded-Proto (OAuth issuer 依赖它),
+// 这些 location 里要自己定义 add_header 以切断 server 级 CSP 继承 (站点 CSP 的
+// form-action 'self' 会拦掉授权后跳回 MCP 客户端的回调), run.sh 还要把
+// MCP_HOST / MCP_PORT 交给 envsubst, 否则模板占位符会原样留在 nginx 配置里。
+func TestDeployNginxProxiesMCPEndpoints(t *testing.T) {
+	templates := []string{
+		"../../deploy/build/web/default.conf.template",
+		"../../deploy/build/web/default.conf.ssl.template",
+	}
+	locations := []string{
+		"location = /mcp {",
+		"location ^~ /oauth/ {",
+		"location ^~ /.well-known/oauth- {",
+	}
+	for _, path := range templates {
+		path := path
+		t.Run(strings.ReplaceAll(path, "/", "_"), func(t *testing.T) {
+			raw, err := os.ReadFile(path)
+			require.NoError(t, err)
+			content := string(raw)
+			for _, loc := range locations {
+				require.Containsf(t, content, loc, "%s 缺少 %s", path, loc)
+			}
+			for _, loc := range []string{"/mcp", "/oauth/", "/.well-known/oauth-"} {
+				var block string
+				var ok bool
+				if loc == "/mcp" {
+					block, ok = nginxLocationBlock(content, loc)
+				} else {
+					block, ok = nginxPrefixLocation(content, loc)
+				}
+				require.Truef(t, ok, "%s: 找不到 location %s 块", path, loc)
+				assert.Containsf(t, block, "proxy_pass http://${MCP_HOST}:${MCP_PORT};", "%s %s 没有反代到 gvb-mcp", path, loc)
+				assert.Containsf(t, block, "proxy_set_header X-Forwarded-Proto $gvb_forwarded_proto;", "%s %s 缺少 X-Forwarded-Proto", path, loc)
+				assert.Containsf(t, block, "add_header X-Content-Type-Options nosniff always;", "%s %s 需要用 add_header 切断 server 级 CSP 继承", path, loc)
+				assert.NotContainsf(t, block, "proxy_pass http://${BACKEND_HOST}:${SERVER_PORT};", "%s %s 不应转发到博客后端", path, loc)
+			}
+		})
+	}
+
+	runSh, err := os.ReadFile("../../deploy/build/web/run.sh")
+	require.NoError(t, err)
+	assert.Contains(t, string(runSh), "${MCP_HOST} ${MCP_PORT}")
+}
+
+// nginxPrefixLocation 取出 `location ^~ <prefix> { ... }` 的整段文本。
+func nginxPrefixLocation(content, prefix string) (string, bool) {
+	lines := strings.Split(content, "\n")
+	want := "location ^~ " + prefix + " {"
+	for i, line := range lines {
+		if !strings.HasPrefix(strings.TrimSpace(line), want) {
+			continue
+		}
+		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+		var b strings.Builder
+		b.WriteString(line)
+		b.WriteString("\n")
+		for _, inner := range lines[i+1:] {
+			b.WriteString(inner)
+			b.WriteString("\n")
+			if strings.TrimSpace(inner) == "}" && strings.HasPrefix(inner, indent) {
+				return b.String(), true
+			}
+		}
+		return b.String(), true
+	}
+	return "", false
+}

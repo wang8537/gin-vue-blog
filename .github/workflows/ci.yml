@@ -315,11 +315,22 @@ jobs:
           cache-from: type=gha,scope=server
           cache-to: type=gha,mode=max,scope=server
 
+      - name: Build mcp image
+        uses: docker/build-push-action@v6
+        with:
+          context: blog-mcp
+          tags: gvb-mcp:ci
+          load: true
+          build-args: VERSION=ci
+          cache-from: type=gha,scope=mcp
+          cache-to: type=gha,mode=max,scope=mcp
+
       - name: Smoke test web image
         run: |
           docker run -d --name gvb-web -p 8080:80 \
             -e USE_HTTPS=false -e SERVER_NAME=localhost \
-            -e BACKEND_HOST=127.0.0.1 -e SERVER_PORT=8765 gvb-web:ci
+            -e BACKEND_HOST=127.0.0.1 -e SERVER_PORT=8765 \
+            -e MCP_HOST=127.0.0.1 -e MCP_PORT=18960 gvb-web:ci
           for i in $(seq 15); do
             curl -sf http://127.0.0.1:8080/ > /dev/null && break
             sleep 1
@@ -332,7 +343,8 @@ jobs:
           # 配了后台独立域名: 该域名只给后台, 前台 / 站点输出一律 404
           docker run -d --name gvb-web-admin -p 8081:80 \
             -e USE_HTTPS=false -e SERVER_NAME=localhost -e ADMIN_SERVER_NAME=admin.localhost \
-            -e BACKEND_HOST=127.0.0.1 -e SERVER_PORT=8765 gvb-web:ci
+            -e BACKEND_HOST=127.0.0.1 -e SERVER_PORT=8765 \
+            -e MCP_HOST=127.0.0.1 -e MCP_PORT=18960 gvb-web:ci
           for i in $(seq 15); do
             curl -sf -H 'Host: admin.localhost' http://127.0.0.1:8081/admin/ > /dev/null && break
             sleep 1
@@ -366,6 +378,26 @@ jobs:
           docker logs gvb-server
           curl -sf http://127.0.0.1:8765/api/config > /dev/null
 
+      - name: Smoke test mcp image
+        run: |
+          # 容器内默认 HTTP 传输; 起在默认的 gvb-ci 网络里, api-url 指向不存在也不影响健康检查
+          docker run -d --name gvb-mcp --network gvb-ci -p 18960:18960 \
+            -e BLOG_MCP_MODE=readwrite -e BLOG_MCP_AUTH_MODE=oauth \
+            -e MCP_ADMIN_TOKEN=ci-only-admin-token gvb-mcp:ci
+          for i in $(seq 15); do
+            curl -sf http://127.0.0.1:18960/healthz > /dev/null && break
+            sleep 1
+          done
+          docker logs gvb-mcp
+          curl -sf http://127.0.0.1:18960/healthz | grep -q '"status":"ok"'
+          # 管理接口未带 token 时 401, 带上 .env.secrets 里的 MCP_ADMIN_TOKEN 后 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18960/admin/api/status)" = "401"
+          curl -sf -H 'Authorization: Bearer ci-only-admin-token' http://127.0.0.1:18960/admin/api/status \
+            | grep -q '"serviceEnabled":true'
+          # 镜像里不应带入本地真实配置 / 状态文件
+          docker exec gvb-mcp test ! -e /src/blog-mcp.yml
+          docker exec gvb-mcp test ! -e /data/blog-mcp-state.json
+
       # 发布只在 main 有新提交或打 v* tag 时做:
       # PR(尤其是 fork 来的)拿不到 packages 写权限, 不加这个条件 PR 一律红。
       # 而且冒烟测试通过之后才推 —— 反过来的话, 测失败时坏镜像已经在仓库里了
@@ -393,9 +425,11 @@ jobs:
           fi
           web_tags=""
           server_tags=""
+          mcp_tags=""
           for tag in $tags; do
             web_tags="$web_tags -t ghcr.io/$owner/gvb-web:$tag"
             server_tags="$server_tags -t ghcr.io/$owner/gvb-server:$tag"
+            mcp_tags="$mcp_tags -t ghcr.io/$owner/gvb-mcp:$tag"
           done
 
           docker buildx build --platform linux/amd64,linux/arm64 \
@@ -406,6 +440,10 @@ jobs:
             $server_tags --push \
             --cache-from type=gha,scope=server --cache-to type=gha,mode=max,scope=server \
             gin-blog-server
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            $mcp_tags --push --build-arg VERSION="${GITHUB_REF_NAME}" \
+            --cache-from type=gha,scope=mcp --cache-to type=gha,mode=max,scope=mcp \
+            blog-mcp
 
       # PR 不推镜像, 但要把多架构构建跑一遍, 否则 Dockerfile 里的跨架构编译
       # 只有等合并后才发现问题
@@ -420,6 +458,10 @@ jobs:
             --output=type=cacheonly \
             --cache-from type=gha,scope=server --cache-to type=gha,mode=max,scope=server \
             gin-blog-server
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --output=type=cacheonly \
+            --cache-from type=gha,scope=mcp --cache-to type=gha,mode=max,scope=mcp \
+            blog-mcp
 
   # 一键部署的端到端验证: 起完整的 compose 栈, 校验权限种子数据的不变式
   # tag 只是给已经测过的 main 提交打版本号, 不再重复跑部署测试
@@ -680,7 +722,7 @@ jobs:
         working-directory: deploy/start
         run: docker compose down -v
 
-  # 三容器模式 (SQLite) 也要真起一遍: 不能只靠 MySQL 那条路径验证
+  # SQLite 模式也要真起一遍: 不能只靠 MySQL 那条路径验证
   deploy-lite:
     name: Deploy (compose lite)
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
@@ -713,7 +755,53 @@ jobs:
           done
           curl -sf http://127.0.0.1/ > /dev/null
           curl -sf http://127.0.0.1/admin/ > /dev/null
+      - name: MCP is reachable and managed through gvb-server
+        run: |
+          # MCP 容器是默认 SQLite 栈的一部分: 健康检查、经 nginx 的 OAuth 发现与后台管理代理
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/mcp)
+          echo "GET /mcp without token -> $code"
+          [ "$code" = "401" ]
+          curl -s -D - -o /dev/null http://127.0.0.1/mcp | grep -i '^WWW-Authenticate: Bearer' | grep -q 'resource_metadata="http://localhost/.well-known/oauth-protected-resource/mcp"'
+          # OAuth 发现文档由 MCP 服务自己生成, public-url 从 SERVER_NAME 推导为 http://localhost
+          prm=$(curl -sf http://127.0.0.1/.well-known/oauth-protected-resource)
+          asm=$(curl -sf http://127.0.0.1/.well-known/oauth-authorization-server)
+          python3 - "$prm" "$asm" <<'PY'
+          import json, sys
+          prm, asm = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+          assert prm["resource"] == "http://localhost/mcp", prm
+          assert asm["issuer"] == "http://localhost", asm
+          assert asm["authorization_endpoint"] == "http://localhost/oauth/authorize", asm
+          assert asm["token_endpoint"] == "http://localhost/oauth/token", asm
+          assert asm["registration_endpoint"] == "http://localhost/oauth/register", asm
+          PY
 
+          # 后台管理接口经 gvb-server 代理, 用 .env.secrets 里的 MCP_ADMIN_TOKEN 鉴权
+          admin_pwd=$(grep '^INITIAL_ADMIN_PASSWORD=' deploy/start/.env.secrets | cut -d= -f2)
+          echo "::add-mask::$admin_pwd"
+          token=$(curl -s -X POST http://127.0.0.1:8765/api/login \
+            -H 'Content-Type: application/json' \
+            -d "{\"username\":\"admin\",\"password\":\"$admin_pwd\"}" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["token"])')
+          status=$(curl -s http://127.0.0.1:8765/api/mcp/status -H "Authorization: Bearer $token")
+          echo "$status"
+          echo "$status" | grep -q '"code":0'
+          echo "$status" | grep -q '"serviceEnabled":true'
+          echo "$status" | grep -q '"total":'
+          curl -s http://127.0.0.1:8765/api/mcp/tools -H "Authorization: Bearer $token" | grep -q '"tools":'
+          curl -s http://127.0.0.1:8765/api/mcp/client-config -H "Authorization: Bearer $token" | grep -q '"url":"http://localhost/mcp"'
+
+          # 停用整个 MCP 服务后端点应返回 503, 再启用恢复 401(未带 token)
+          patch() {
+            curl -s -X PUT "http://127.0.0.1:8765/api/mcp/$1" \
+              -H 'Content-Type: application/json' -H "Authorization: Bearer $token" \
+              -d "$2"
+          }
+          patch service '{"enabled":false}' | grep -q '"serviceEnabled":false'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1/mcp)" = "503"
+          patch service '{"enabled":true}' | grep -q '"serviceEnabled":true'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1/mcp)" = "401"
+          # 启停状态持久化在容器的 /data 卷里
+          docker exec gvb-mcp sh -c 'cat /data/blog-mcp-state.json' | grep -q '"serviceEnabled":true'
       - name: SQLite file is persisted
         run: |
           docker exec gvb-server test -f /gvb/data/gvb.db
@@ -812,7 +900,7 @@ jobs:
           else
             image_tag=latest
           fi
-          for name in web server; do
+          for name in web server mcp; do
             docker pull "ghcr.io/$owner/gvb-$name:$image_tag"
           done
 
@@ -825,7 +913,7 @@ jobs:
           else
             image_tag=latest
           fi
-          for name in web server; do
+          for name in web server mcp; do
             docker buildx imagetools inspect "ghcr.io/$owner/gvb-$name:$image_tag" \
               | grep -q 'linux/arm64'
           done
@@ -840,6 +928,9 @@ jobs:
           fi
           docker network create gvb-pull-ci
           docker run -d --name gvb-pull-redis --network gvb-pull-ci redis:7.0-alpine
+          docker run -d --name gvb-pull-mcp --network gvb-pull-ci \
+            -e BLOG_MCP_PUBLIC_URL=http://localhost:8080 \
+            "ghcr.io/$owner/gvb-mcp:$image_tag"
           docker run -d --name gvb-pull-server --network gvb-pull-ci -p 8765:8765 \
             -e SERVER_DBTYPE=sqlite -e SQLITE_DSN=/tmp/gvb-pull-ci.db \
             -e JWT_SECRET=ci-only-jwt-secret -e SESSION_SALT=ci-only-session-salt \
@@ -860,9 +951,10 @@ jobs:
           else
             image_tag=latest
           fi
-          docker run -d --name gvb-pull-web -p 8080:80 \
+          docker run -d --name gvb-pull-web --network gvb-pull-ci -p 8080:80 \
             -e USE_HTTPS=false -e SERVER_NAME=localhost \
-            -e BACKEND_HOST=127.0.0.1 -e SERVER_PORT=8765 \
+            -e BACKEND_HOST=gvb-pull-server -e SERVER_PORT=8765 \
+            -e MCP_HOST=gvb-pull-mcp -e MCP_PORT=18960 \
             "ghcr.io/$owner/gvb-web:$image_tag"
           for i in $(seq 15); do
             curl -sf http://127.0.0.1:8080/ > /dev/null && break
@@ -870,17 +962,25 @@ jobs:
           done
           curl -sf http://127.0.0.1:8080/ > /dev/null
           curl -sf http://127.0.0.1:8080/admin/ > /dev/null
+          # 发布出去的 gvb-mcp 镜像也能跑起来, 并且 nginx 能反代到同网络的它
+          for i in $(seq 15); do
+            curl -sf http://127.0.0.1:8080/.well-known/oauth-protected-resource > /dev/null && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:8080/.well-known/oauth-protected-resource | grep -q '"resource":"http://localhost:8080/mcp"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/mcp)" = "401"
 
       - name: Dump logs
         if: failure()
         run: |
           docker logs gvb-pull-server 2>&1 | tail -100
           docker logs gvb-pull-web 2>&1 | tail -100
+          docker logs gvb-pull-mcp 2>&1 | tail -100
 
       - name: Tear down
         if: always()
         run: |
-          docker rm -f gvb-pull-server gvb-pull-web gvb-pull-redis 2>/dev/null || true
+          docker rm -f gvb-pull-server gvb-pull-web gvb-pull-mcp gvb-pull-redis 2>/dev/null || true
           docker network rm gvb-pull-ci 2>/dev/null || true
 
   # Caddy 自动 HTTPS 也要真起一遍: 用内部 CA 避免 CI 去申请 ACME 证书
@@ -929,6 +1029,30 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/)
           echo "http -> $code"
           [ "$code" = "301" ] || [ "$code" = "308" ]
+
+      - name: MCP via Caddy
+        run: |
+          # Caddy 模式下 /mcp、/oauth/*、/.well-known/oauth-* 由 Caddy 直接反代到 gvb-mcp (不经过 nginx)
+          code=$(curl -ks -o /dev/null -w '%{http_code}' --resolve localhost:8444:127.0.0.1 https://localhost:8444/mcp)
+          echo "GET /mcp via Caddy without token -> $code"
+          [ "$code" = "401" ]
+          curl -ks -D - -o /dev/null --resolve localhost:8444:127.0.0.1 https://localhost:8444/mcp \
+            | grep -i '^WWW-Authenticate: Bearer' | grep -q 'resource_metadata="https://localhost:8444/.well-known/oauth-protected-resource/mcp"'
+          prm=$(curl -kfsS --resolve localhost:8444:127.0.0.1 https://localhost:8444/.well-known/oauth-protected-resource)
+          asm=$(curl -kfsS --resolve localhost:8444:127.0.0.1 https://localhost:8444/.well-known/oauth-authorization-server)
+          python3 - "$prm" "$asm" <<'PY'
+          import json, sys
+          prm, asm = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+          assert prm["resource"] == "https://localhost:8444/mcp", prm
+          assert asm["issuer"] == "https://localhost:8444", asm
+          assert asm["authorization_endpoint"] == "https://localhost:8444/oauth/authorize", asm
+          PY
+          # 反向代理确实把 OAuth 端点交给了 gvb-mcp: 缺少参数的授权请求由 MCP 服务返回 400
+          # （而不是 Caddy/nginx 的 404），响应带上它自己为授权页设置的 CSP
+          auth_code=$(curl -k -o /tmp/gvb-oauth-authorize.out -w '%{http_code}' --resolve localhost:8444:127.0.0.1 https://localhost:8444/oauth/authorize)
+          echo "GET /oauth/authorize without params -> $auth_code"
+          [ "$auth_code" = "400" ]
+          grep -q 'invalid_request' /tmp/gvb-oauth-authorize.out
 
       # Caddy 在 nginx 前面时, 访客 IP 只能由 X-Forwarded-For 链路带进来。
       # nginx 若把它覆盖成 $remote_addr, 后端看到的就全是 Caddy 容器的内网地址,

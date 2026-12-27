@@ -1,4 +1,4 @@
-# MySQL 叠加文件: 在默认三容器之外再加一个 gvb-mysql, 并把后端切到 MySQL。
+# MySQL 叠加文件: 在默认四容器之外再加一个 gvb-mysql, 并把后端切到 MySQL。
 #
 #   docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
 #

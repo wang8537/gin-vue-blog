@@ -176,12 +176,10 @@ expandTemplates: false
   - `auth-mode=oauth`（默认）或 `none` 时没有 `headers`，不会在配置里放任何密钥；`oauth` 下客户端读取 `401` 的 `WWW-Authenticate` 后走发现流程，首次连接需要在浏览器用博客后台账号登录授权。
   - `auth-mode=token` 时配置里的 `Authorization: Bearer <auth-token>` **就是明文固定令牌**，只在已登录的后台管理页显示，请勿粘贴到公开场合；泄露后请更换 `auth-token` 重启 blog-mcp。`admin-token` 和后台账号密码永远不会出现在客户端配置里。
   - 需要对外提供时请配置 `public-url`（如 `https://blog.example.com`），生成的配置会自动指向对外地址。
-- gin-blog-server 侧配置：`config.yml` / `config.docker.yml` 的 `MCP.admin-url`（默认本机 `http://127.0.0.1:18960`，容器内默认 `http://host.docker.internal:18960`）、`MCP.admin-token`、`MCP.timeout-seconds`（默认 5）；也可用环境变量 `MCP_ADMIN_URL` / `MCP_ADMIN_TOKEN` / `MCP_TIMEOUT_SECONDS` 覆盖。
-- docker compose 部署：`deploy/bootstrap.sh` 首次运行会在 `deploy/start/.env.secrets` 中生成 `MCP_ADMIN_TOKEN`（已有文件会补齐缺失项），`docker-compose.yml` 把 `MCP_ADMIN_TOKEN` 和 `MCP_ADMIN_URL`（默认 `http://host.docker.internal:18960`）注入 `gvb-server`。此时启动本机 blog-mcp 需要带上同一个 token，例如：
-  ```powershell
-  bin\blog-mcp.exe -transport http -listen 127.0.0.1:18960 -mode readwrite -admin-token "<deploy/start/.env.secrets 里的 MCP_ADMIN_TOKEN>"
-  ```
-  容器访问宿主机 `127.0.0.1` 上的 blog-mcp 走 `host.docker.internal`（Docker Desktop 默认可用）；Linux 上若不可达，请让 blog-mcp 监听 `0.0.0.0` 或 `--add-host`/compose `extra_hosts: host-gateway`，并注意限制来源。
+- gin-blog-server 侧配置：`config.yml` / `config.docker.yml` 的 `MCP.admin-url`（默认本机 `http://127.0.0.1:18960`，容器内默认 `http://gvb-mcp:18960`）、`MCP.admin-token`、`MCP.timeout-seconds`（默认 5）；也可用环境变量 `MCP_ADMIN_URL` / `MCP_ADMIN_TOKEN` / `MCP_TIMEOUT_SECONDS` 覆盖。
+- 容器部署（推荐）：`blog-mcp/Dockerfile` 构建的 `gvb-mcp` 镜像已经包含在 `deploy/start/docker-compose.yml` 里，随 `deploy/bootstrap.sh` 一起启动，不需要在宿主机上另跑 blog-mcp。compose 给 `gvb-mcp` 传入 `BLOG_MCP_TRANSPORT=http`、`BLOG_MCP_MODE=readwrite`、`BLOG_MCP_AUTH_MODE=oauth`、`BLOG_MCP_STATE_FILE=/data/blog-mcp-state.json` 和 `env_file: .env.secrets`（`MCP_ADMIN_TOKEN` 会作为 `BLOG_MCP_ADMIN_TOKEN` 的别名读取；显式设置 `BLOG_MCP_ADMIN_TOKEN` 时优先）。`gvb-server` 的 `MCP_ADMIN_URL` 默认 `http://gvb-mcp:18960`，两边在同一 compose 网络内通过服务名访问。
+- `bootstrap.sh` 还会推导并传入 `BLOG_MCP_PUBLIC_URL`（OAuth issuer / 客户端连接用的对外地址）：优先 `.env` 或 shell 里的 `MCP_PUBLIC_URL`，否则按 `SERVER_NAME` 和 HTTPS / Caddy 端口推断。对外反代：`gvb-web` 的 nginx 模板把 `/mcp`、`/oauth/*`、`/.well-known/oauth-*` 代理到 `gvb-mcp:18960`，Caddy 模式下这些路径由 Caddy 直接反代；工具状态持久化到宿主机 `${DATA_DIRECTORY}/data/mcp/blog-mcp-state.json`。
+- 宿主机运行（仅本地开发）：仍可照常在 `blog-mcp/` 下 `go build` 后以 `bin\blog-mcp.exe -transport http -listen 127.0.0.1:18960 -mode readwrite -admin-token "<MCP_ADMIN_TOKEN>"` 启动，并在 `deploy/start/.env` 里把 `MCP_ADMIN_URL` 改成宿主机可达的地址（此时需要让容器访问到它）；compose 默认值已经指向 `gvb-mcp` 容器，不再使用 `host.docker.internal`。
 - 状态文件损坏时 blog-mcp 启动会报错中止，而不是静默重置；删除状态文件即恢复全部工具启用。
 
 ## 6. 工具一览

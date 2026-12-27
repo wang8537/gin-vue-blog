@@ -1,6 +1,6 @@
 最新版：有以下几个脚本
-- `bootstrap.sh`：一键部署，MySQL 四容器，用 docker 里的 node 打包前端静态资源
-- `bootstrap.sh lite`：一键部署，SQLite 三容器，不需要 MySQL
+- `bootstrap.sh`：一键部署，MySQL 五容器，用 docker 里的 node 打包前端静态资源
+- `bootstrap.sh lite`：一键部署，SQLite 四容器，不需要 MySQL
 - `bootstrap.sh pull`：不本地构建，直接拉 GHCR 上 CI 构建好的镜像（可以叠加 `lite`）
 - `bootstrap.sh caddy`：叠加 Caddy 自动 HTTPS（可以叠加 `lite` / `pull`）
 - `bootstrap.sh dev`：一键部署，改用本机的 pnpm 打包前端静态资源（内部会调 `build_web.sh`）
@@ -113,7 +113,7 @@ cd deploy
 ./bootstrap.sh
 ```
 
-如果只是查看运行效果，可以直接按照以上操作进行，采用默认环境变量即可。只是本地试用、不想多跑一个 MySQL 的话，可以用三容器模式：
+如果只是查看运行效果，可以直接按照以上操作进行，采用默认环境变量即可。只是本地试用、不想多跑一个 MySQL 的话，可以用 lite 模式（SQLite）：
 
 ```bash
 ./bootstrap.sh lite
@@ -122,8 +122,8 @@ cd deploy
 服务器上不想编译前后端，可以拉 CI 构建好的镜像：
 
 ```bash
-./bootstrap.sh pull        # MySQL 四容器
-./bootstrap.sh lite pull   # SQLite 三容器
+./bootstrap.sh pull        # MySQL 五容器
+./bootstrap.sh lite pull   # SQLite 四容器
 ```
 
 如果是线上部署，建议修改 start 中 .env 配置文件中的重要参数（数据库密码等）
@@ -192,13 +192,13 @@ ${DATA_DIRECTORY}/file/live2d/
 
 | 模式 | 容器 | 数据库 | 命令 |
 | --- | --- | --- | --- |
-| 默认 | gvb-web / gvb-server / gvb-redis / gvb-mysql | MySQL | `./bootstrap.sh` |
-| 三容器 | gvb-web / gvb-server / gvb-redis | SQLite | `./bootstrap.sh lite` |
+| 默认 | gvb-web / gvb-server / gvb-mcp / gvb-redis / gvb-mysql | MySQL | `./bootstrap.sh` |
+| 四容器 | gvb-web / gvb-server / gvb-mcp / gvb-redis | SQLite | `./bootstrap.sh lite` |
 | 拉镜像 | 同上，镜像来自 GHCR | MySQL 或 SQLite | 追加 `pull` |
 | 本机打包 | 同默认，前端用本机 pnpm | MySQL | `./bootstrap.sh dev` |
 | 自动 HTTPS | 在上面基础上加 Caddy | 任意 | 追加 `caddy` |
 
-compose 里同时写了 `image:` 和 `build:`：`pull` 模式直接拉 `ghcr.io/szluyu99/gvb-web` 与 `gvb-server`，源码模式用 `--build` 本地构建并打成同名镜像。`GVB_IMAGE_TAG` 默认 `latest`，也可以固定到 `v1.0.209` 或 `main-<sha>` 回滚。镜像同时提供 `linux/amd64` 和 `linux/arm64`，ARM 服务器 / 树莓派不用本地编译。
+compose 里同时写了 `image:` 和 `build:`：`pull` 模式直接拉 `ghcr.io/szluyu99/gvb-web`、`gvb-server` 与 `gvb-mcp`，源码模式用 `--build` 本地构建并打成同名镜像。`GVB_IMAGE_TAG` 默认 `latest`，也可以固定到 `v1.0.209` 或 `main-<sha>` 回滚。镜像同时提供 `linux/amd64` 和 `linux/arm64`，ARM 服务器 / 树莓派不用本地编译。
 
 ### Caddy 自动 HTTPS（可选）
 
@@ -215,14 +215,15 @@ compose 里同时写了 `image:` 和 `build:`：`pull` 模式直接拉 `ghcr.io/
 
 配置了 `ADMIN_SERVER_NAME` 时，`bootstrap.sh` 会把它拼进一份 `start/Caddyfile.generated` 并挂给 Caddy，后台域名同样自动签证书；不配则挂原来的 `Caddyfile`。两个域名都要提前把 DNS 指到这台机器。
 
-> 本仓库发布的 `gvb-web` / `gvb-server` 已设为 public，`./bootstrap.sh pull` 直接拉取即可，不需要 `docker login`（2026-12-06 用空 docker 配置匿名验证过）。如果你 fork 后自己发布，package 默认是 private，第一次 pull 前要先 `docker login ghcr.io`（用户名填 GitHub 用户名，密码用 Personal Access Token），或在 GitHub 网页把 package 设为 public。
+> 本仓库发布的 `gvb-web` / `gvb-server` / `gvb-mcp` 已设为 public，`./bootstrap.sh pull` 直接拉取即可，不需要 `docker login`（2026-12-06 用空 docker 配置匿名验证过）。如果你 fork 后自己发布，package 默认是 private，第一次 pull 前要先 `docker login ghcr.io`（用户名填 GitHub 用户名，密码用 Personal Access Token），或在 GitHub 网页把 package 设为 public。
 
-服务之间按服务名互连（`gvb-server`、`gvb-redis`、`gvb-mysql`），不再固定 `172.12.0.0/24` 网段和每个容器的 IP。数据分别在：
+服务之间按服务名互连（`gvb-server`、`gvb-mcp`、`gvb-redis`、`gvb-mysql`），不再固定 `172.12.0.0/24` 网段和每个容器的 IP。Caddy 模式下 `/mcp`、`/oauth/*`、`/.well-known/oauth-*` 直接反代到 `gvb-mcp:18960`，其余请求走 `gvb-web`。数据分别在：
 
 - SQLite：`start/gvb/data/sqlite/gvb.db`
 - MySQL：`start/gvb/data/mysql`
 - Redis：`start/gvb/data/redis`
 - 上传文件：`start/gvb/file/uploaded`
+- MCP 工具启停状态：`start/gvb/data/mcp/blog-mcp-state.json`（不在 `backup.sh` 的备份范围内）
 
 ## 备份与恢复
 
@@ -241,7 +242,7 @@ cd deploy
 
 `backup.sh` 默认只保留最近 10 份（`KEEP_BACKUPS=10`），适合直接放 cron；`KEEP_BACKUPS=0` 关闭清理。`pre-restore/` 下的恢复前快照默认只留最近 3 份（`PRE_RESTORE_KEEP_BACKUPS` 可调，0 关闭清理）。
 
-> 恢复是覆盖操作，先确认备份文件对应的是 MySQL 还是 SQLite 模式（`backup.info` 里有 `mode`），不要拿 MySQL 备份往三容器 SQLite 栈上恢复。
+> 恢复是覆盖操作，先确认备份文件对应的是 MySQL 还是 SQLite 模式（`backup.info` 里有 `mode`），不要拿 MySQL 备份往 lite（SQLite）栈上恢复。
 
 ## 监控指标（可选）
 
@@ -313,34 +314,25 @@ GRAFANA_PASSWORD='换成强密码' docker compose up -d
 如果想用本机的 pnpm 打包（更快，但需要本机有 node），执行 `bootstrap.sh dev`，它会调 `build_web.sh`
 把 gin-blog-front 的产物放到 `build/web/dist_blog`、gin-blog-admin 的产物放到 `build/web/dist_admin`。
 
-### MAC服务管理（可选）
+### MAC服务管理（MCP）
 
-后台「设置 → MAC服务」页分「接入配置」「工具管理」两块，可以查看并启停 blog-mcp 暴露的工具、一键停用/启用整个 MCP 服务、查看并复制 MCP 客户端配置（工具与服务开关重启后仍然生效）。页面本身是 `gvb-server` 与后台前端的一部分，管理数据由 `gvb-server` 代理到宿主机上运行的 blog-mcp 管理接口 `/admin/api/`，两边的 token 必须一致：
+`bootstrap.sh` 拉起的 compose 栈里已经包含 `gvb-mcp` 容器（镜像 `ghcr.io/szluyu99/gvb-mcp`，源码位于 `blog-mcp/`），不需要在宿主机上另外跑 blog-mcp。后台「设置 → MAC服务」页分「接入配置」「工具管理」两块，可以查看并启停 MCP 暴露的工具、一键停用/启用整个 MCP 服务、查看并复制 MCP 客户端配置（工具与服务开关重启后仍然生效）。
 
-1. `bootstrap.sh` 会在 `deploy/start/.env.secrets` 里生成（或给旧文件补上）`MCP_ADMIN_TOKEN`；`docker-compose.yml` 把它注入 `gvb-server`，并默认用 `MCP_ADMIN_URL=http://host.docker.internal:18960` 访问宿主机上的 blog-mcp（`extra_hosts` 已加 `host.docker.internal:host-gateway`，Linux 也可用）。需要改地址时在 `deploy/start/.env` 里写 `MCP_ADMIN_URL=...`。
-2. 启动本机 blog-mcp（需在 `blog-mcp/` 目录下编译出 `bin/blog-mcp.exe`），启动参数带上同一个 token：
+1. `bootstrap.sh` 会在 `deploy/start/.env.secrets` 里生成（或给旧文件补上）`MCP_ADMIN_TOKEN`。`gvb-mcp` 和 `gvb-server` 都从这份 secrets 读取同一个 token：`gvb-mcp` 通过 `env_file: .env.secrets` 拿到 `MCP_ADMIN_TOKEN`（`blog-mcp` 把它作为 `BLOG_MCP_ADMIN_TOKEN` 的别名），`gvb-server` 由 compose 注入 `MCP_ADMIN_TOKEN`，并用 `MCP_ADMIN_URL=http://gvb-mcp:18960` 访问同网络的 `gvb-mcp` 管理接口 `/admin/api/`。旧 `.env` 里遗留的 `MCP_ADMIN_URL=http://host.docker.internal:18960` 会被 `bootstrap.sh` 自动迁移为容器地址；需要改地址时在 `deploy/start/.env` 里写 `MCP_ADMIN_URL=...`。
+2. 对外地址：MCP 的 Streamable HTTP 端点是 `https://<SERVER_NAME>/mcp`（HTTP 部署则是 `http://...`），OAuth 授权页在 `/oauth/authorize`，发现文档在 `/.well-known/oauth-protected-resource` 与 `/.well-known/oauth-authorization-server`。nginx 和 Caddy 都已把 `/mcp`、`/oauth/*`、`/.well-known/oauth-*` 反代到 `gvb-mcp:18960`，其余请求照旧走博客前后端。
+3. `bootstrap.sh` 会按 `SERVER_NAME`、HTTPS / Caddy 及对外端口推导 `MCP_PUBLIC_URL`（OAuth issuer 与客户端配置用的基础地址，不能带路径），并在 `.env` 里用 `MCP_PUBLIC_URL=https://blog.example.com` 显式覆盖时优先使用该值；反代到别的域名或端口时请显式填写。
+4. 工具启停状态与 MCP 服务总开关由 `gvb-mcp` 写入挂载目录 `${DATA_DIRECTORY}/data/mcp/blog-mcp-state.json`（默认 `deploy/start/gvb/data/mcp/`），容器重建后仍然保持。页面上的「MCP 服务」总开关停用后，MCP HTTP 端点 `/mcp` 会返回 503，所有客户端都无法连接或调用工具，但后台页面仍可重新启用。
+5. 「接入配置」卡片会按当前启动参数生成 `mcpServers` JSON（OAuth 模式无需任何密钥；固定 token 模式会包含 `Authorization: Bearer ...`，请勿外泄），点「复制配置」即可粘贴到支持 Streamable HTTP 的客户端。OAuth 模式下客户端首次连接需要在浏览器里用博客后台账号登录授权；`blog-mcp` 默认 `auth-mode=oauth`，可在 `.env` 里用 `MCP_AUTH_MODE` / `MCP_MODE` 覆盖。
 
-   ```bash
-   cd blog-mcp
-   go build -trimpath -ldflags "-s -w -X main.version=0.4.0" -o bin/blog-mcp.exe ./cmd/blog-mcp
-   ./bin/blog-mcp.exe -transport http -listen 127.0.0.1:18960 -mode readwrite \
-     -admin-token "$(grep '^MCP_ADMIN_TOKEN=' ../deploy/start/.env.secrets | cut -d= -f2-)"
-   ```
-
-   不配置 `admin-token` 时管理接口不会开放，后台页面会提示「未配置 MCP 管理 token」或「无法连接 MCP 工具管理服务」。
-3. 重启 `gvb-server` 后重新登录后台，进入「设置 → MAC服务」即可看到全部工具与当前启用状态。工具启停状态由 blog-mcp 写入 `blog-mcp/blog-mcp-state.json`（已加入 `.gitignore`）。
-4. 页面上的「MCP 服务」总开关停用后，MCP HTTP 端点 `/mcp` 会返回 503，所有客户端都无法连接或调用工具，但后台页面仍可重新启用；该状态同样记在 `blog-mcp-state.json`。stdio 模式不走 HTTP，不受总开关影响。
-5. 「MCP 客户端配置」卡片按当前启动参数生成 `mcpServers` JSON（OAuth 模式无需任何密钥；固定 token 模式会包含 `Authorization: Bearer ...`，请勿外泄），点「复制配置」即可粘贴到支持 Streamable HTTP 的客户端。对外部署时请给 blog-mcp 配 `public-url`，配置会自动指向对外地址。
-
-注意：`blog-mcp` 是独立的 Go 程序，不在 Docker 镜像里；`gvb-server` 容器访问的是宿主机上的 18960 端口，因此需要先手动/用服务管理器把 blog-mcp 跑起来。若改了 `MCP_ADMIN_TOKEN`，要同时重启 blog-mcp 与 `gvb-server`（或重新 `bootstrap.sh`）。
+注意：如果改了 `MCP_ADMIN_TOKEN`，要同时重启 `gvb-mcp` 与 `gvb-server`（或重新 `bootstrap.sh`）。官方镜像建议在 GitHub 上把新建的 `gvb-mcp` package 也设为 public；`pull` 模式会从 GHCR 拉取它。
 
 只想重启容器不重新打包，可以直接再跑一次 `bootstrap.sh`（会走缓存），或者进 start 目录：
 
 ```bash
-# 默认是 SQLite 三容器
+# 默认是 SQLite 四容器
 docker compose up -d
 
-# MySQL 四容器
+# MySQL 五容器
 docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
 ```
 
@@ -392,7 +384,7 @@ docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
 gvb-mysql 服务 和 gvb-server 服务运行不起来，很有可能是因为你本机已经有了一个 MySQL 服务占用了 3306 端口，所以 gvb-mysql 运行失败，然后由于 gvb-server 依赖 gvb-mysql，所以它也运行失败。
 - 解决方案一：关闭本机的 MySQL 服务，自行百度
 - 解决方案二：修改 .env 文件中的 `MYSQL_PORT` 为其他端口
-- 解决方案三：不用 MySQL，改用三容器模式：`./bootstrap.sh lite`（数据库走 SQLite）
+- 解决方案三：不用 MySQL，改用 lite 模式：`./bootstrap.sh lite`（数据库走 SQLite，四容器）
 
 > 解决方案二中修改了 MySQL 的端口是 Docker 容器对外暴露的端口，即我如果修改为 33069，则我本机通过 Navicat 连接的应该是 127.0.0.1:33069 的 mysql 服务。但是 MySQL 容器内是固定运行在 3306 端口的。但是容器和主机，以及容器之前是互相隔离的，所以不会有影响。
 
