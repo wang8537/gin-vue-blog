@@ -121,8 +121,16 @@ mkdir -p "$DATA_DIRECTORY"
 DATA_ABS=$(CDPATH= cd -- "$DATA_DIRECTORY" && pwd)
 IMAGE_TAG=$(get_env GVB_IMAGE_TAG)
 IMAGE_TAG=${IMAGE_TAG:-latest}
+# compose up 时镜像名按 GVB_IMAGE_OWNER 插值; 恢复脚本可能不经过 bootstrap.sh,
+# 这里自己按 bootstrap 同样的规则推导并导出, 否则 fork 部署会去拉不存在的上游镜像
 IMAGE_OWNER=$(get_env GVB_IMAGE_OWNER)
+if [ -z "$IMAGE_OWNER" ]; then
+  origin_url=$(git remote get-url origin 2>/dev/null || true)
+  IMAGE_OWNER=$(printf '%s' "$origin_url" \
+    | sed -nE 's#.*github\.com[:/]+([^/]+)/.*#\1#p' | tr 'A-Z' 'a-z')
+fi
 IMAGE_OWNER=${IMAGE_OWNER:-szluyu99}
+export GVB_IMAGE_OWNER="$IMAGE_OWNER"
 SERVER_IMAGE=$(docker inspect -f '{{.Config.Image}}' gvb-server 2>/dev/null || true)
 [ -n "$SERVER_IMAGE" ] || SERVER_IMAGE="ghcr.io/$IMAGE_OWNER/gvb-server:$IMAGE_TAG"
 in_data() {
@@ -195,7 +203,10 @@ if docker ps --format '{{.Names}}' | grep -qx gvb-redis; then
 fi
 
 echo "启动整站 ..."
-$COMPOSE $COMPOSE_FILES up -d --no-build
+if ! $COMPOSE $COMPOSE_FILES up -d --no-build; then
+  echo "整站启动失败 (docker compose up 出错, 见上方输出); 数据已恢复" >&2
+  exit 1
+fi
 
 for _ in $(seq 60); do
   curl -sf "http://127.0.0.1:$SERVER_PORT/api/config" > /dev/null && break

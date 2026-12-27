@@ -800,8 +800,8 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1/mcp)" = "503"
           patch service '{"enabled":true}' | grep -q '"serviceEnabled":true'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1/mcp)" = "401"
-          # 启停状态持久化在容器的 /data 卷里
-          docker exec gvb-mcp sh -c 'cat /data/blog-mcp-state.json' | grep -q '"serviceEnabled":true'
+          # 启停状态持久化在容器的 /data 卷里 (缩进 JSON, 冒号后有空格)
+          docker exec gvb-mcp sh -c 'cat /data/blog-mcp-state.json' | grep -Eq '"serviceEnabled": *true'
       - name: SQLite file is persisted
         run: |
           docker exec gvb-server test -f /gvb/data/gvb.db
