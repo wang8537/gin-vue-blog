@@ -130,4 +130,11 @@ export default {
   getPages: () => request.get('/page/list'),
   saveOrUpdatePage: data => request.post('/page', data),
   deletePage: (data = []) => request.delete('/page', { data }),
+
+  // MCP 工具管理(后端代理 blog-mcp 的 /admin/api/)
+  getMcpStatus: () => request.get('/mcp/status'),
+  getMcpTools: () => request.get('/mcp/tools'),
+  updateMcpTool: (name, enabled) => request.put(`/mcp/tools/${encodeURIComponent(name)}`, { enabled }),
+  getMcpClientConfig: () => request.get('/mcp/client-config'),
+  updateMcpService: enabled => request.put('/mcp/service', { enabled }),
 }

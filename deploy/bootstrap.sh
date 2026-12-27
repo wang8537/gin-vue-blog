@@ -65,6 +65,8 @@ if [ ! -f "$SECRET_FILE" ]; then
     echo "SESSION_SALT=$(gen_secret)"
     echo "# 数据库里的管理员还是默认密码时, 首次启动会被重置成这个值"
     echo "INITIAL_ADMIN_PASSWORD=$(gen_secret | cut -c1-20)"
+    echo "# blog-mcp 工具管理接口 /admin/api/ 的独立 token, 后台「MCP 工具」页靠它启停工具"
+    echo "MCP_ADMIN_TOKEN=$(gen_secret)"
   } > "$SECRET_FILE"
   chmod 600 "$SECRET_FILE"
   echo "已生成 $SECRET_FILE"
@@ -74,6 +76,12 @@ fi
 if ! grep -q '^INITIAL_ADMIN_PASSWORD=' "$SECRET_FILE"; then
   echo "INITIAL_ADMIN_PASSWORD=$(gen_secret | cut -c1-20)" >> "$SECRET_FILE"
   echo "已给 $SECRET_FILE 补充 INITIAL_ADMIN_PASSWORD"
+fi
+
+# 兼容旧版本生成的 .env.secrets: 补上 blog-mcp 工具管理 token
+if ! grep -q '^MCP_ADMIN_TOKEN=' "$SECRET_FILE"; then
+  echo "MCP_ADMIN_TOKEN=$(gen_secret)" >> "$SECRET_FILE"
+  echo "已给 $SECRET_FILE 补充 MCP_ADMIN_TOKEN"
 fi
 
 # 读取 start/.env 里的值: shell 环境优先, 和 docker compose 的插值顺序一致。

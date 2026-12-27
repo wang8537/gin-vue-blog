@@ -68,5 +68,16 @@ export default {
         keepAlive: true,
       },
     },
+    {
+      name: 'MAC服务',
+      path: 'mcp',
+      component: () => import('./mcp/index.vue'),
+      meta: {
+        title: 'MAC服务',
+        icon: 'mdi:robot-outline',
+        order: 7,
+        keepAlive: true,
+      },
+    },
   ],
 }

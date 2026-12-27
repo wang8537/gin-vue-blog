@@ -40,3 +40,6 @@ deploy/monitoring/prometheus.yml
 gin-blog-server/cmd/gvb.db
 gin-blog-server/cmd/gvb.db-wal
 gin-blog-server/cmd/gvb.db-shm
+
+# 本机工具链与临时脚本 (Go 工具链、依赖缓存、探测脚本等)
+.tools/

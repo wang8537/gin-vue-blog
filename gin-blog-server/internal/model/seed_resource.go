@@ -192,4 +192,14 @@ var AdminResources = []ResourceModule{
 			{Name: "删除前端错误日志", Url: "/error/log", Method: "DELETE"},
 		},
 	},
+	{
+		Name: "MCP 工具模块",
+		Items: []ResourceItem{
+			{Name: "查看 MCP 服务状态", Url: "/mcp/status", Method: "GET"},
+			{Name: "MCP 工具列表", Url: "/mcp/tools", Method: "GET"},
+			{Name: "启用/停用 MCP 工具", Url: "/mcp/tools/:name", Method: "PUT"},
+			{Name: "查看 MCP 客户端配置", Url: "/mcp/client-config", Method: "GET"},
+			{Name: "启用/停用 MCP 服务", Url: "/mcp/service", Method: "PUT"},
+		},
+	},
 }

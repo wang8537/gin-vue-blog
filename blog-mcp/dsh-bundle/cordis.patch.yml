@@ -1,0 +1,9 @@
+- insert:
+    - id: blog-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: blog
+        transport: stdio
+        command: E:/mygit/gin-vue-blog/blog-mcp/bin/blog-mcp.exe
+        cwd: E:/mygit/gin-vue-blog/blog-mcp
+        failOnStartupError: true

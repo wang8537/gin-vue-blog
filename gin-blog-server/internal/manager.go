@@ -36,6 +36,7 @@ var (
 	errorLogAPI     handle.ErrorLog     // 前端错误日志(上报匿名, 管理需登录)
 	pageAPI         handle.Page         // 页面
 	metricsAPI      handle.Metrics      // Prometheus 指标(可选, 见配置 metrics-token)
+	mcpAPI          handle.MCP          // MCP 工具管理(代理 blog-mcp)
 
 	// 博客前台接口
 
@@ -178,6 +179,15 @@ func registerAdminHandler(r *gin.Engine) {
 	{
 		setting.GET("/about", blogInfoAPI.GetAbout)    // 获取关于我
 		setting.PUT("/about", blogInfoAPI.UpdateAbout) // 编辑关于我
+	}
+	// MCP 工具管理(代理 blog-mcp 的 /admin/api/)
+	mcp := auth.Group("/mcp")
+	{
+		mcp.GET("/status", mcpAPI.GetStatus)       // MCP 服务与工具状态
+		mcp.GET("/tools", mcpAPI.GetTools)         // MCP 工具列表
+		mcp.PUT("/tools/:name", mcpAPI.UpdateTool) // 启用/停用工具
+		mcp.GET("/client-config", mcpAPI.GetClientConfig)
+		mcp.PUT("/service", mcpAPI.UpdateService)
 	}
 	// 用户模块
 	user := auth.Group("/user")

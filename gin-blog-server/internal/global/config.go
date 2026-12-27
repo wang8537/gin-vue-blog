@@ -90,6 +90,11 @@ type Config struct {
 		UseHTTPS      bool   // 是否使用https
 		UseCdnDomains bool   // 上传是否使用 CDN 上传加速
 	}
+	MCP struct {
+		AdminURL       string `mapstructure:"admin-url"`
+		AdminToken     string `mapstructure:"admin-token"`
+		TimeoutSeconds int    `mapstructure:"timeout-seconds"`
+	}
 }
 
 var Conf *Config
@@ -131,6 +136,10 @@ var envBindings = map[string]string{
 	"email.smtpuser":           "EMAIL_SMTP_USER",
 	"email.smtppass":           "EMAIL_SMTP_PASS",
 	"email.insecureskipverify": "EMAIL_INSECURE_SKIP_VERIFY",
+	// MCP 工具管理代理: blog-mcp 的管理接口地址与独立 token
+	"mcp.admin-url":       "MCP_ADMIN_URL",
+	"mcp.admin-token":     "MCP_ADMIN_TOKEN",
+	"mcp.timeout-seconds": "MCP_TIMEOUT_SECONDS",
 }
 
 // 仓库里配置文件自带的示例密钥, 谁都能从 GitHub 上读到,

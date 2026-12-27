@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "gin-vue-blog MCP",
+    "description": "连接本地 gin-vue-blog MCP 服务，让智能体可以查询、撰写和管理博客文章、修订版本、分类和标签。",
+    "detail": "docs/DETAIL.md"
+  }
+}

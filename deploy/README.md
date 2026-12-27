@@ -313,6 +313,27 @@ GRAFANA_PASSWORD='换成强密码' docker compose up -d
 如果想用本机的 pnpm 打包（更快，但需要本机有 node），执行 `bootstrap.sh dev`，它会调 `build_web.sh`
 把 gin-blog-front 的产物放到 `build/web/dist_blog`、gin-blog-admin 的产物放到 `build/web/dist_admin`。
 
+### MAC服务管理（可选）
+
+后台「设置 → MAC服务」页分「接入配置」「工具管理」两块，可以查看并启停 blog-mcp 暴露的工具、一键停用/启用整个 MCP 服务、查看并复制 MCP 客户端配置（工具与服务开关重启后仍然生效）。页面本身是 `gvb-server` 与后台前端的一部分，管理数据由 `gvb-server` 代理到宿主机上运行的 blog-mcp 管理接口 `/admin/api/`，两边的 token 必须一致：
+
+1. `bootstrap.sh` 会在 `deploy/start/.env.secrets` 里生成（或给旧文件补上）`MCP_ADMIN_TOKEN`；`docker-compose.yml` 把它注入 `gvb-server`，并默认用 `MCP_ADMIN_URL=http://host.docker.internal:18960` 访问宿主机上的 blog-mcp（`extra_hosts` 已加 `host.docker.internal:host-gateway`，Linux 也可用）。需要改地址时在 `deploy/start/.env` 里写 `MCP_ADMIN_URL=...`。
+2. 启动本机 blog-mcp（需在 `blog-mcp/` 目录下编译出 `bin/blog-mcp.exe`），启动参数带上同一个 token：
+
+   ```bash
+   cd blog-mcp
+   go build -trimpath -ldflags "-s -w -X main.version=0.4.0" -o bin/blog-mcp.exe ./cmd/blog-mcp
+   ./bin/blog-mcp.exe -transport http -listen 127.0.0.1:18960 -mode readwrite \
+     -admin-token "$(grep '^MCP_ADMIN_TOKEN=' ../deploy/start/.env.secrets | cut -d= -f2-)"
+   ```
+
+   不配置 `admin-token` 时管理接口不会开放，后台页面会提示「未配置 MCP 管理 token」或「无法连接 MCP 工具管理服务」。
+3. 重启 `gvb-server` 后重新登录后台，进入「设置 → MAC服务」即可看到全部工具与当前启用状态。工具启停状态由 blog-mcp 写入 `blog-mcp/blog-mcp-state.json`（已加入 `.gitignore`）。
+4. 页面上的「MCP 服务」总开关停用后，MCP HTTP 端点 `/mcp` 会返回 503，所有客户端都无法连接或调用工具，但后台页面仍可重新启用；该状态同样记在 `blog-mcp-state.json`。stdio 模式不走 HTTP，不受总开关影响。
+5. 「MCP 客户端配置」卡片按当前启动参数生成 `mcpServers` JSON（OAuth 模式无需任何密钥；固定 token 模式会包含 `Authorization: Bearer ...`，请勿外泄），点「复制配置」即可粘贴到支持 Streamable HTTP 的客户端。对外部署时请给 blog-mcp 配 `public-url`，配置会自动指向对外地址。
+
+注意：`blog-mcp` 是独立的 Go 程序，不在 Docker 镜像里；`gvb-server` 容器访问的是宿主机上的 18960 端口，因此需要先手动/用服务管理器把 blog-mcp 跑起来。若改了 `MCP_ADMIN_TOKEN`，要同时重启 blog-mcp 与 `gvb-server`（或重新 `bootstrap.sh`）。
+
 只想重启容器不重新打包，可以直接再跑一次 `bootstrap.sh`（会走缓存），或者进 start 目录：
 
 ```bash

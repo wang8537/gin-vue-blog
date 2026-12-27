@@ -96,6 +96,22 @@ func TestEmailInsecureSkipVerifyConfig(t *testing.T) {
 	assert.False(t, ReadConfig("../../config.yml").Email.InsecureSkipVerify)
 }
 
+// MCP 工具管理配置允许用环境变量覆盖 (compose 部署时 token 由 .env.secrets 注入)
+func TestMCPConfigEnvOverride(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-jwt-secret-value")
+	t.Setenv("SESSION_SALT", "test-session-salt-value")
+	conf := ReadConfig("../../config.yml")
+	assert.Equal(t, "", conf.MCP.AdminToken)
+
+	t.Setenv("MCP_ADMIN_URL", "http://blog-mcp:18960")
+	t.Setenv("MCP_ADMIN_TOKEN", "test-mcp-token")
+	t.Setenv("MCP_TIMEOUT_SECONDS", "9")
+	conf = ReadConfig("../../config.yml")
+	assert.Equal(t, "http://blog-mcp:18960", conf.MCP.AdminURL)
+	assert.Equal(t, "test-mcp-token", conf.MCP.AdminToken)
+	assert.Equal(t, 9, conf.MCP.TimeoutSeconds)
+}
+
 // 上传后端写错大小写 / 带空格时以前会静默退回本地, 但静态文件路由只在
 // OssType == "local" 时注册, 结果上传成功、图片全部 404。这里统一规范化,
 // 未知值启动即失败; 留空按 local 处理。

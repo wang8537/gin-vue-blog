@@ -36,6 +36,7 @@ export const menus = [
   { id: 25, parent_id: 7, name: '友链管理', path: 'link', component: '/setting/link', icon: 'mdi:telegram', order_num: 3, redirect: '', is_catalogue: false, is_hidden: false, keep_alive: false, is_external: false, external_link: '' },
   { id: 26, parent_id: 7, name: '关于我', path: 'about', component: '/setting/about', icon: 'cib:about-me', order_num: 4, redirect: '', is_catalogue: false, is_hidden: false, keep_alive: false, is_external: false, external_link: '' },
   { id: 27, parent_id: 7, name: '媒体库', path: 'media', component: '/setting/media', icon: 'mdi:image-multiple-outline', order_num: 5, redirect: '', is_catalogue: false, is_hidden: false, keep_alive: false, is_external: false, external_link: '' },
+  { id: 57, parent_id: 7, name: 'MAC服务', path: 'mcp', component: '/setting/mcp', icon: 'mdi:robot-outline', order_num: 7, redirect: '', is_catalogue: false, is_hidden: false, keep_alive: false, is_external: false, external_link: '' },
 ]
 
 // 接口资源 (parent_id 为 0 的是模块)
@@ -112,12 +113,18 @@ export const resources = [
   { id: 70, parent_id: 13, name: '修改用户禁用', url: '/user/disable', request_method: 'PUT', is_anonymous: false },
   { id: 71, parent_id: 14, name: '日志列表', url: '/operation/log/list', request_method: 'GET', is_anonymous: false },
   { id: 72, parent_id: 14, name: '删除操作日志', url: '/operation/log', request_method: 'DELETE', is_anonymous: false },
+  { id: 73, parent_id: 0, name: 'MCP 工具模块', url: '', request_method: '', is_anonymous: false },
+  { id: 74, parent_id: 73, name: '查看 MCP 服务状态', url: '/mcp/status', request_method: 'GET', is_anonymous: false },
+  { id: 75, parent_id: 73, name: 'MCP 工具列表', url: '/mcp/tools', request_method: 'GET', is_anonymous: false },
+  { id: 76, parent_id: 73, name: '启用/停用 MCP 工具', url: '/mcp/tools/:name', request_method: 'PUT', is_anonymous: false },
+  { id: 77, parent_id: 73, name: '查看 MCP 客户端配置', url: '/mcp/client-config', request_method: 'GET', is_anonymous: false },
+  { id: 78, parent_id: 73, name: '启用/停用 MCP 服务', url: '/mcp/service', request_method: 'PUT', is_anonymous: false },
 ]
 
 // 角色
 export const roles = [
-  { id: 1, name: 'admin', label: '管理员', is_disable: false, created_at: '2024-01-01T10:00:00.000Z', resource_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72], menu_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26] },
-  { id: 2, name: 'guest', label: '游客', is_disable: false, created_at: '2024-01-01T10:00:00.000Z', resource_ids: [15, 16, 23, 26, 27, 30, 31, 34, 37, 40, 41, 42, 45, 46, 49, 51, 54, 58, 59, 62, 63, 64, 66, 71], menu_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26] },
+  { id: 1, name: 'admin', label: '管理员', is_disable: false, created_at: '2024-01-01T10:00:00.000Z', resource_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76], menu_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 57] },
+  { id: 2, name: 'guest', label: '游客', is_disable: false, created_at: '2024-01-01T10:00:00.000Z', resource_ids: [15, 16, 23, 26, 27, 30, 31, 34, 37, 40, 41, 42, 45, 46, 49, 51, 54, 58, 59, 62, 63, 64, 66, 71, 74, 75], menu_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 57] },
 ]
 
 // 页面封面

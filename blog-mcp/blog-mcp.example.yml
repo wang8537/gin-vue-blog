@@ -1,0 +1,58 @@
+# blog-mcp 配置示例
+#
+# 用法：复制本文件为同目录的 blog-mcp.yml，填入真实凭据后启动 blog-mcp。
+# blog-mcp.yml 已加入 .gitignore，不会被提交；请勿把真实密码或 token 写进本示例文件。
+# 配置优先级：命令行参数 > 环境变量 BLOG_MCP_* > 配置文件 > 默认值。
+# 启动时默认在当前目录查找 blog-mcp.yml / blog-mcp.yaml，也会尝试 ../blog-mcp.yml。
+
+# stdio（默认，供 DSH 等本地客户端拉起）或 http（Streamable HTTP 服务）
+transport: stdio
+
+# 以下两项仅 transport 为 http 时使用
+listen: 127.0.0.1:18960
+endpoint-path: /mcp
+
+# gin-vue-blog 后端地址（不要带结尾斜杠）
+api-url: http://127.0.0.1:8765
+
+# 博客后台凭据（stdio 本地模式必填；HTTP OAuth 模式可留空，后台账号在授权页登录）：
+# 1) token：后台签发的 JWT，填了就不再自动登录；
+# 2) username + password：由 blog-mcp 调 /api/login 自动换取 JWT 并在过期后重登。
+#    优先建议用专门的低权限/测试账号，或在后台用「记住我」登录后复制 token。
+#    这里的 username/password 是"客户端自动登录博客后端"的凭据；OAuth 模式下每个授权
+#    grant 使用用户在授权页输入的后台账号，不读取这里的静态凭据。
+token: ""
+username: "your-blog-admin-account"
+password: "your-blog-admin-password"
+
+# readwrite（默认）：注册读 + 写共 25 个工具
+# readonly：只注册 9 个只读工具，写工具根本不会暴露给模型
+mode: readwrite
+
+# 访问博客后端的 HTTP 超时（秒）
+http-timeout-seconds: 30
+
+# 仅 transport: http 生效：auto（有 auth-token 用 token，否则用 oauth）、oauth、token、none。
+# 默认 auto：HTTP 未设置 auth-token 时使用 MCP 标准 OAuth（发现、动态注册、浏览器授权页登录
+# gin-vue-blog 账号、PKCE、access/refresh 令牌）。oauth 不能与 auth-token 同时配置。
+auth-mode: auto
+
+# auth-mode=token（或 auto 且设置了 auth-token）时，客户端必须带 Authorization: Bearer <auth-token>；
+# auth-mode=none 禁用鉴权并记录警告，只应监听 127.0.0.1。公网/共享环境建议用 OAuth 或长随机串 + TLS。
+auth-token: ""
+
+# OAuth 对外基础 URL（不带路径前缀）。留空按请求 Host / X-Forwarded-Proto 推导；
+# 放在自定义域名或反向代理后时设置，例如 https://blog.example.com。
+public-url: ""
+
+# 日志文件路径；留空时日志写 stderr（stdio 模式下不会污染 stdout 的 JSON-RPC 流）
+log-file: ""
+
+# 仅 transport: http 生效：工具管理接口 /admin/api/ 的独立 Bearer token。
+# 留空时不开放管理接口（后台「MCP 工具」页会提示未配置 MCP 管理 token）。
+# 与博客后台 JWT / auth-token 无关，建议用长随机串，如 openssl rand -hex 32。
+admin-token: ""
+
+# 工具启停状态文件（记录被禁用的工具名，重启后仍生效）。
+# 相对路径按启动时的工作目录解析；留空默认 blog-mcp-state.json（已加入 .gitignore）。
+state-file: ""

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="gin-vue-blog MCP">
+  <rect width="36" height="36" rx="8" fill="#2563EB"/>
+  <rect x="9" y="8" width="18" height="20" rx="3" fill="#FFFFFF"/>
+  <rect x="17" y="8" width="2" height="20" fill="#BFD3FF"/>
+  <rect x="12" y="13" width="4" height="2" rx="1" fill="#2563EB"/>
+  <rect x="20" y="13" width="4" height="2" rx="1" fill="#2563EB"/>
+  <rect x="12" y="18" width="4" height="2" rx="1" fill="#60A5FA"/>
+  <rect x="20" y="18" width="4" height="2" rx="1" fill="#60A5FA"/>
+</svg>

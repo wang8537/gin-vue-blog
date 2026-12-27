@@ -44,6 +44,9 @@ services:
       - ${DATA_DIRECTORY}/file/uploaded:/gvb/public/uploaded
       # SQLite 数据库文件, 三容器模式默认使用
       - ${DATA_DIRECTORY}/data/sqlite:/gvb/data
+    # 容器内访问宿主机上的 blog-mcp (默认 http://host.docker.internal:18960)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # JWT_SECRET / SESSION_SALT: 由 deploy/bootstrap.sh 生成, 不进仓库
     # config.docker.yml 是 release 模式, 后端启动时会拒绝空值和仓库里的示例密钥
     # 缺这个文件 compose 会直接报错, 先在 deploy 目录跑一次 bootstrap.sh
@@ -70,6 +73,9 @@ services:
       SQLITE_DSN: /gvb/data/gvb.db
       REDIS_ADDR: gvb-redis:6379
       REDIS_PASSWORD: ${REDIS_PASSWORD}
+      # MCP 工具管理: gvb-server 代理到宿主机上的 blog-mcp /admin/api/。
+      # token 来自 .env.secrets 的 MCP_ADMIN_TOKEN (bootstrap.sh 生成), 与 blog-mcp 的 admin-token 一致
+      MCP_ADMIN_URL: ${MCP_ADMIN_URL:-http://host.docker.internal:18960}
     ports:
       # 只绑本机: 公网请求一律走 nginx(/api), 后端不需要直接对外。
       # 想在本机看 Swagger, 访问 http://127.0.0.1:${SERVER_PORT}/swagger/index.html 即可

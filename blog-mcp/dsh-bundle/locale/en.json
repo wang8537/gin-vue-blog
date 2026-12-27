@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "gin-vue-blog MCP",
+    "description": "Connects the local gin-vue-blog MCP server so the agent can read and write blog articles, revisions, categories and tags.",
+    "detail": "docs/DETAIL.md"
+  }
+}

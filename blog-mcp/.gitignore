@@ -1,0 +1,11 @@
+# 构建产物
+/bin/
+*.exe
+
+# 本地真实配置与日志（不要提交凭据）
+/blog-mcp.yml
+/blog-mcp.yaml
+*.log
+
+# 运行时生成：被禁用的 MCP 工具状态
+/blog-mcp-state.json

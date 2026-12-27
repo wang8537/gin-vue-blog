@@ -48,6 +48,21 @@ const state = {
   albumCollections: albumCollections.map(e => ({ ...e })),
   about,
   onlineUserIds: [1],
+  mcp: {
+    tools: [
+      { name: 'blog_options', title: '获取博客选项', description: '读取站点配置项（如站点名称、描述等）。', group: 'read', enabled: true, readOnly: true, destructive: false, idempotent: false },
+      { name: 'blog_article_list', title: '文章列表', description: '分页查询文章的标题、状态、分类和标签。', group: 'read', enabled: true, readOnly: true, destructive: false, idempotent: false },
+      { name: 'blog_article_get', title: '文章详情', description: '按 ID 读取一篇完整文章。', group: 'read', enabled: true, readOnly: true, destructive: false, idempotent: false },
+      { name: 'blog_article_create', title: '新建文章', description: '创建一篇新文章。', group: 'write', enabled: true, readOnly: false, destructive: false, idempotent: false },
+      { name: 'blog_article_update', title: '编辑文章', description: '按 ID 更新文章标题、内容、状态、分类和标签。', group: 'write', enabled: true, readOnly: false, destructive: true, idempotent: true },
+      { name: 'blog_article_delete', title: '删除文章', description: '按 ID 删除文章。', group: 'write', enabled: false, readOnly: false, destructive: true, idempotent: true },
+    ],
+    version: 'mock',
+    mode: 'readwrite',
+    serviceEnabled: true,
+    clientEndpoint: 'http://127.0.0.1:18960/mcp',
+    authMode: 'oauth',
+  },
 }
 
 let autoId = 1000
@@ -61,6 +76,34 @@ function ok(data = null) {
 
 function fail(message, code = 1) {
   return { code, message, data: null }
+}
+
+function mcpStatus() {
+  const enabled = state.mcp.tools.filter(t => t.enabled).length
+  return {
+    name: 'gin-vue-blog-mcp',
+    version: state.mcp.version,
+    mode: state.mcp.mode,
+    readOnly: state.mcp.mode === 'readonly',
+    total: state.mcp.tools.length,
+    enabled,
+    disabled: state.mcp.tools.length - enabled,
+    serviceEnabled: state.mcp.serviceEnabled,
+  }
+}
+
+function mcpClientConfig() {
+  const config = {
+    mcpServers: {
+      'blog-mcp': { url: state.mcp.clientEndpoint },
+    },
+  }
+  return {
+    serverName: 'blog-mcp',
+    url: state.mcp.clientEndpoint,
+    authMode: state.mcp.authMode,
+    json: JSON.stringify(config, null, 2),
+  }
 }
 
 function nowISO() {
@@ -662,6 +705,30 @@ const handlers = [
   ['GET', /^\/page\/list$/, () => ok(state.pages)],
   ['POST', /^\/page$/, (params, body) => upsert(state.pages, body)],
   ['DELETE', /^\/page$/, (params, body) => removeByIds(state.pages, body)],
+
+  // MCP 工具管理
+  ['GET', /^\/mcp\/status$/, () => ok(mcpStatus())],
+  ['GET', /^\/mcp\/tools$/, () => ok({ tools: state.mcp.tools, status: mcpStatus() })],
+  ['GET', /^\/mcp\/client-config$/, () => ok(mcpClientConfig())],
+  ['PUT', /^\/mcp\/service$/, (params, body) => {
+    if (typeof body?.enabled !== 'boolean') {
+      return fail('请求体必须是 {"enabled": true 或 false}')
+    }
+    state.mcp.serviceEnabled = body.enabled
+    return ok({ status: mcpStatus() })
+  }],
+  ['PUT', /^\/mcp\/tools\/([^/]+)$/, (params, body, [rawName]) => {
+    const name = decodeURIComponent(rawName)
+    const tool = state.mcp.tools.find(t => t.name === name)
+    if (!tool) {
+      return fail(`工具不存在: ${name}`, 9107)
+    }
+    if (typeof body?.enabled !== 'boolean') {
+      return fail('请求体必须是 {"enabled": true 或 false}')
+    }
+    tool.enabled = body.enabled
+    return ok({ tool, status: mcpStatus() })
+  }],
 ]
 
 /**

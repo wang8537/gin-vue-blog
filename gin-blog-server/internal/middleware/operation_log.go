@@ -32,6 +32,7 @@ var optMap = map[string]string{
 	"ErrorLog":     "前端错误",
 	"Link":         "友链",
 	"LoginLog":     "登录日志",
+	"Mcp":          "MAC服务",
 	"Menu":         "菜单",
 	"Message":      "留言",
 	"OperationLog": "操作日志",
